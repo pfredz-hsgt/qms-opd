@@ -503,7 +503,7 @@ def send_to_seque(number: str, counter: str) -> None:
         if 'telah dipanggil' in html:
             match = re.search(r'<div class="msg success">(.*?)</div>', html, re.DOTALL | re.IGNORECASE)
             clean_message = re.sub(r'<[^>]*>', '', match.group(1)).strip() if match else 'Confirmed'
-            logger.info(f"SeQue POST success (HTTP {status}) for {number} -> room {room_id}: {clean_message}")
+            logger.info(f"SeQue POST (HTTP {status}) for {number} -> counter id {room_id}: {clean_message}")
         else:
             logger.warning(
                 f"SeQue POST failed confirmation check (HTTP {status}) for {number} -> room {room_id}. "
