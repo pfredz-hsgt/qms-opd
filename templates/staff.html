@@ -821,37 +821,34 @@
         }
 
         // Keyboard state
-        let isShortcutActive = false;
-        let shortcutTimeout = null;
+        let counterHighlightTimeout = null;
+
+        function cycleCounter(delta) {
+            const select = document.getElementById('counter-select');
+            if (!select || select.options.length === 0) return;
+
+            const total = select.options.length;
+            const currentIndex = select.selectedIndex >= 0 ? select.selectedIndex : 0;
+            const nextIndex = (currentIndex + delta + total) % total;
+
+            select.selectedIndex = nextIndex;
+            localStorage.setItem('lastCounter', select.value);
+
+            // Visual feedback
+            select.style.borderColor = '#38a169';
+            select.style.boxShadow = '0 0 0 0.25rem rgba(56, 161, 105, 0.25)';
+            if (counterHighlightTimeout) clearTimeout(counterHighlightTimeout);
+            counterHighlightTimeout = setTimeout(() => {
+                select.style.borderColor = '';
+                select.style.boxShadow = '';
+            }, 500);
+        }
 
         // Keyboard Listener
         document.addEventListener("keydown", function (event) {
             // Disable key listener if login overlay is visible
             const loginOverlay = document.getElementById('login-overlay');
             if (loginOverlay && loginOverlay.style.display !== 'none') {
-                return;
-            }
-
-            // Shortcut Mode (Counter Switching)
-            if (isShortcutActive) {
-                if (event.key >= '1' && event.key <= '5') {
-                    event.preventDefault();
-                    document.getElementById('counter-select').value = event.key;
-
-                    // Visual feedback
-                    const select = document.getElementById('counter-select');
-                    // const originalBorder = select.style.borderColor; // Removed capturing potentially wrong state
-                    select.style.borderColor = '#38a169';
-                    select.style.boxShadow = '0 0 0 0.25rem rgba(56, 161, 105, 0.25)';
-                    setTimeout(() => {
-                        select.style.borderColor = ''; // Reset to default
-                        select.style.boxShadow = '';
-                    }, 500);
-                }
-
-                // Reset mode
-                isShortcutActive = false;
-                if (shortcutTimeout) clearTimeout(shortcutTimeout);
                 return;
             }
 
@@ -874,22 +871,13 @@
                 numberInput.value = '';
                 updateDisplay();
             }
-            else if (event.key === '+') {
+            else if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '+' || event.code === 'NumpadAdd')) {
                 event.preventDefault();
-                isShortcutActive = true;
-
-                // Visual feedback to indicate ready for counter number
-                const select = document.getElementById('counter-select');
-                const originalBorder = select.style.borderColor;
-                select.style.borderColor = '#ed8936'; // Orange warning color
-                select.style.boxShadow = '0 0 0 0.25rem rgba(237, 137, 54, 0.25)';
-
-                if (shortcutTimeout) clearTimeout(shortcutTimeout);
-                shortcutTimeout = setTimeout(() => {
-                    isShortcutActive = false;
-                    select.style.borderColor = originalBorder;
-                    select.style.boxShadow = '';
-                }, 1000); // 1 second window
+                cycleCounter(1);
+            }
+            else if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '-' || event.code === 'NumpadSubtract')) {
+                event.preventDefault();
+                cycleCounter(-1);
             }
         });
 

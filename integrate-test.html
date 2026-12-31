@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SeQue Custom Caller - Farmasi</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #f0f4f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 360px;
+    }
+    h2 { margin: 0 0 4px; text-align: center; color: #1e293b; font-size: 1.25rem; }
+    .subtitle { text-align: center; color: #64748b; font-size: 0.9rem; margin-bottom: 18px; }
+    
+    #ticketNumber {
+      width: 100%;
+      font-size: 2rem;
+      font-weight: bold;
+      text-align: center;
+      padding: 12px;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      letter-spacing: 2px;
+      color: #0f172a;
+    }
+    #ticketNumber:focus { outline: none; border-color: #2563eb; }
+
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .numpad button {
+      padding: 16px;
+      font-size: 1.35rem;
+      font-weight: 600;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.05s;
+    }
+    .numpad button:hover { background: #e2e8f0; }
+    .numpad button:active { transform: scale(0.96); }
+    .btn-clear { color: #dc2626; background: #fef2f2 !important; }
+    .btn-back { color: #d97706; background: #fffbeb !important; }
+
+    select {
+      width: 100%;
+      padding: 12px;
+      font-size: 1rem;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      background: #fff;
+      font-weight: 600;
+      color: #1e293b;
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 15px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      color: white;
+      background: #2563eb;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .btn-submit:hover { background: #1d4ed8; }
+
+    #status {
+      margin-top: 14px;
+      padding: 10px;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .status-ok { background: #dcfce7; color: #166534; display: block !important; }
+    .status-err { background: #fee2e2; color: #991b1b; display: block !important; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Farmasi Pesakit Luar</h2>
+  <div class="subtitle">SeQue Quick Caller (LID 10)</div>
+
+  <!-- Target points to hidden_frame so the page does not redirect -->
+  <form id="queueForm" action="http://hsegamat.moh.gov.my/seque/terminal.php?lid=10" method="POST" target="hidden_frame">
+    <input 
+      type="text" 
+      name="number" 
+      id="ticketNumber" 
+      maxlength="10" 
+      placeholder="No. Tiket" 
+      autocomplete="off"
+      autofocus 
+      required
+    >
+
+    <div class="numpad">
+      <button type="button" onclick="addDigit('1')">1</button>
+      <button type="button" onclick="addDigit('2')">2</button>
+      <button type="button" onclick="addDigit('3')">3</button>
+      <button type="button" onclick="addDigit('4')">4</button>
+      <button type="button" onclick="addDigit('5')">5</button>
+      <button type="button" onclick="addDigit('6')">6</button>
+      <button type="button" onclick="addDigit('7')">7</button>
+      <button type="button" onclick="addDigit('8')">8</button>
+      <button type="button" onclick="addDigit('9')">9</button>
+      <button type="button" class="btn-clear" onclick="clearInput()">C</button>
+      <button type="button" onclick="addDigit('0')">0</button>
+      <button type="button" class="btn-back" onclick="backspace()">←</button>
+    </div>
+
+    <select name="room" id="roomSelect" required>
+      <option value="20" selected>Kaunter 1</option>
+      <option value="21">Kaunter 2</option>
+      <option value="22">Kaunter 3</option>
+    </select>
+
+    <button type="submit" class="btn-submit">📢 Panggil Sekarang</button>
+  </form>
+
+  <div id="status"></div>
+</div>
+
+<!-- Hidden iframe absorbs the PHP HTML response silently -->
+<iframe name="hidden_frame" id="hidden_frame" style="display:none;"></iframe>
+
+<script>
+  const input = document.getElementById('ticketNumber');
+  const roomSelect = document.getElementById('roomSelect');
+  const statusBox = document.getElementById('status');
+  const form = document.getElementById('queueForm');
+
+  // Remember last selected counter in browser storage
+  if (localStorage.getItem('selectedRoom')) {
+    roomSelect.value = localStorage.getItem('selectedRoom');
+  }
+  roomSelect.addEventListener('change', () => {
+    localStorage.setItem('selectedRoom', roomSelect.value);
+  });
+
+  function addDigit(digit) {
+    if (input.value.length < 10) {
+      input.value += digit;
+    }
+    input.focus();
+  }
+
+  function clearInput() {
+    input.value = '';
+    input.focus();
+  }
+
+  function backspace() {
+    input.value = input.value.slice(0, -1);
+    input.focus();
+  }
+
+  // Allow physical keyboard Enter key & show confirmation banner
+  form.addEventListener('submit', function(e) {
+    const num = input.value.trim();
+    const roomText = roomSelect.options[roomSelect.selectedIndex].text;
+
+    if (!num) {
+      e.preventDefault();
+      statusBox.className = 'status-err';
+      statusBox.textContent = '⚠️ Sila masukkan nombor tiket.';
+      return;
+    }
+
+    statusBox.className = 'status-ok';
+    statusBox.innerHTML = `✅ Nombor <b>${num}</b> dihantar ke <b>${roomText}</b>`;
+
+    // Clear input shortly after form submits so the value isn't wiped before POST fires
+    setTimeout(() => {
+      input.value = '';
+      input.focus();
+    }, 100);
+  });
+</script>
+
+</body>
+</html>

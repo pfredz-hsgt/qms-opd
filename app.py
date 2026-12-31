@@ -1,8 +1,12 @@
 import os
+import re
 import sys
 import csv
 import logging
 import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 import time
 from threading import Lock, Thread
@@ -27,6 +31,11 @@ class Config:
     # New configuration for CSV logging
     LOGS_FOLDER: str = os.environ.get('LOGS_FOLDER', 'logs')
     CSV_FILENAME: str = os.environ.get('CSV_FILENAME', 'call_logs.csv')
+    # SeQue external queue terminal integration
+    SEQUE_ENABLED: bool = os.environ.get('SEQUE_ENABLED', 'True').lower() == 'true'
+    SEQUE_URL: str = os.environ.get('SEQUE_URL', 'http://hsegamat.moh.gov.my/seque/terminal.php?lid=10')
+    SEQUE_ORIGIN: str = os.environ.get('SEQUE_ORIGIN', '')
+    SEQUE_TIMEOUT: float = float(os.environ.get('SEQUE_TIMEOUT', '5.0'))
 
 config = Config()
 
@@ -442,10 +451,72 @@ def send_push_notification(number: str, counter: str) -> None:
     except Exception as e:
         logger.error(f"Failed to send push notification: {e}")
 
+SEQUE_ROOM_MAP: Dict[str, str] = {
+    '1': '20',
+    '2': '21',
+    '3': '22',
+    '4': '23',
+    '5': '24',
+}
+
+def _resolve_seque_origin(url: str, configured_origin: str) -> str:
+    """Return configured Origin header or derive scheme://host from target URL."""
+    if configured_origin:
+        return configured_origin
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return ''
+
+def send_to_seque(number: str, counter: str) -> None:
+    """POST the called number and mapped room ID to the SeQue terminal endpoint."""
+    room_id = SEQUE_ROOM_MAP.get(counter)
+    if not room_id:
+        logger.warning(f"No SeQue room mapping found for counter '{counter}', skipping SeQue POST for {number}")
+        return
+
+    try:
+        payload = urllib.parse.urlencode({
+            'number': number,
+            'room': room_id,
+        }).encode('utf-8')
+
+        headers = {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Referer': config.SEQUE_URL,
+        }
+        origin = _resolve_seque_origin(config.SEQUE_URL, config.SEQUE_ORIGIN)
+        if origin:
+            headers['Origin'] = origin
+
+        req = urllib.request.Request(
+            config.SEQUE_URL,
+            data=payload,
+            headers=headers,
+            method='POST',
+        )
+
+        with urllib.request.urlopen(req, timeout=config.SEQUE_TIMEOUT) as response:
+            status = response.status
+            html = response.read().decode('utf-8', errors='replace')
+
+        if 'telah dipanggil' in html:
+            match = re.search(r'<div class="msg success">(.*?)</div>', html, re.DOTALL | re.IGNORECASE)
+            clean_message = re.sub(r'<[^>]*>', '', match.group(1)).strip() if match else 'Confirmed'
+            logger.info(f"SeQue POST success (HTTP {status}) for {number} -> room {room_id}: {clean_message}")
+        else:
+            logger.warning(
+                f"SeQue POST failed confirmation check (HTTP {status}) for {number} -> room {room_id}. "
+                f"Response preview: {html[:500]}"
+            )
+    except urllib.error.HTTPError as e:
+        logger.error(f"SeQue HTTP error for {number} -> room {room_id}: {e.code} {e.reason}")
+    except urllib.error.URLError as e:
+        logger.error(f"SeQue network error for {number} -> room {room_id}: {e.reason}")
+    except Exception as e:
+        logger.error(f"Unexpected error sending call {number} -> room {room_id} to SeQue: {e}")
+
 def update_and_broadcast_call(number: str, counter: str) -> None:
-    
-    
-    
     """
     Central function to handle a new call.
     Updates history, logs to CSV, and emits events to all clients.
@@ -454,7 +525,13 @@ def update_and_broadcast_call(number: str, counter: str) -> None:
         call_manager.add_call(number, counter)
         current_state = call_manager.get_current_state()
         socketio.emit("current_state", current_state)
-        
+
+        if config.SEQUE_ENABLED:
+            try:
+                socketio.start_background_task(send_to_seque, number, counter)
+            except Exception as seque_err:
+                logger.error(f"Failed to start SeQue background task for {number} at {counter}: {seque_err}")
+
         # Sync to Cloud
         # sync_to_cloud(number, counter)
         
